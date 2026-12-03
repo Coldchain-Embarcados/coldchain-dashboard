@@ -1,0 +1,58 @@
+# ColdTrace Dashboard — ThingsBoard CE (fila em memória) + PostgreSQL.
+# Base: compose oficial de https://thingsboard.io/docs/installation/docker/
+# Simulador do nó sensor entra com o profile "sim":  docker compose --profile sim up -d
+
+services:
+  postgres:
+    restart: always
+    image: "postgres:18"
+    environment:
+      POSTGRES_DB: thingsboard
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d thingsboard"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  thingsboard-ce:
+    restart: always
+    image: "thingsboard/tb-node:${TB_VERSION:-4.3.1.9}"
+    ports:
+      - "8080:8080"   # UI + HTTP Device API (é aqui que o 4G/simulador envia)
+      - "7070:7070"
+      - "1883:1883"   # MQTT
+      - "8883:8883"
+      - "5683-5688:5683-5688/udp"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "10"
+    environment:
+      TB_SERVICE_ID: tb-ce-node
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/thingsboard
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Nó sensor falso: manda telemetria no mesmo formato do firmware.
+  simulator:
+    profiles: ["sim"]
+    build: ./simulator
+    restart: unless-stopped
+    environment:
+      TB_URL: http://thingsboard-ce:8080
+      DEVICE_TOKEN: ${DEVICE_TOKEN:-COLDTRACE_DEMO_TOKEN}
+    command: ["--interval", "5", "--backfill", "120"]
+    depends_on:
+      - thingsboard-ce
+
+volumes:
+  postgres-data:
+    name: tb-postgres-data
+    driver: local
