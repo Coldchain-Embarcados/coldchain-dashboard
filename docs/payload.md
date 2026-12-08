@@ -19,7 +19,7 @@ quando liga o 4G, descarrega tudo em um único POST, cada ponto com o seu horár
   {"ts": 1795889912000,
    "values": {"temp_atual": 7.4, "tipo": "VIOLACAO_PREVISTA", "alerta": true,
               "temp_projetada": 9.8, "taxa_variacao_min": 0.35, "ttv_min": 1.7,
-              "umidade": 64.8, "temp_ambiente": 28.1}},
+              "umidade": 81.0, "ponto_orvalho": 1.0, "margem_condensacao": 3.0, "risco_condensacao": false, "troca_ar": false}},
   {"ts": 1795889912000,
    "values": {"evento": "QUEDA", "severidade": "GRAVE", "alerta_impacto": true,
               "altura_estimada_m": 1.2, "pico_g": 9.4}}
@@ -39,8 +39,11 @@ estragaria o histórico de dados que ficaram em buffer.
 | `temp_projetada` | número (°C) | `predictor` | temperatura em `ALERT_HORIZON_MIN` min; só existe com a janela cheia |
 | `taxa_variacao_min` | número (°C/min) | `predictor` | só com a janela cheia |
 | `ttv_min` | número (min) | `predictor` | tempo até violar; omitir se `None` |
-| `umidade` | número (%) | DHT22 | |
-| `temp_ambiente` | número (°C) | DHT22 | |
+| `umidade` | número (%) | DHT22 | umidade relativa do ar dentro do compartimento (a temperatura do DHT22 não é enviada) |
+| `ponto_orvalho` | número (°C) | `predictor` → `ponto_orvalho` | Magnus, com a temperatura da carga (DS18B20) e a `umidade` do DHT22; ausente se não houver leitura válida de umidade |
+| `margem_condensacao` | número (°C) | `predictor` → `margem_condensacao` | `temp_atual` − `ponto_orvalho`. Quanto menor, mais perto de condensar na carga; ≤ 0 = ar saturado junto à carga. Só registrado, não altera o alerta |
+| `risco_condensacao` | booleano | `predictor` → `risco_condensacao` | verdadeiro quando `margem_condensacao` ≤ `CONDENSATION_MARGIN_C` (padrão 1,0 °C; calibrar no hardware) |
+| `troca_ar` | booleano | `predictor` → `troca_ar` | verdadeiro quando o ponto de orvalho saltou mais que `DEWPOINT_JUMP_C` (porta aberta/troca de ar); o preditor descarta o histórico antigo da janela |
 | `evento` | texto | `impact` → `tipo` | `QUEDA`, `IMPACTO`, `TOMBAMENTO`, `LIMITE_QUEDAS` |
 | `severidade` | texto | `impact` | `LEVE`, `MODERADA`, `GRAVE` |
 | `alerta_impacto` | booleano | `impact` → `alerta` | o `impact.py` chama de `alerta`; renomeado aqui para não colidir com o da temperatura |

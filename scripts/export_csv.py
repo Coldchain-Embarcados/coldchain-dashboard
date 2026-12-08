@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 from tb import ThingsBoard, carregar_env
 
 CHAVES_PADRAO = ("temp_atual,temp_projetada,taxa_variacao_min,ttv_min,tipo,alerta,"
-                 "umidade,temp_ambiente,evento,severidade,alerta_impacto,"
+                 "umidade,ponto_orvalho,margem_condensacao,risco_condensacao,troca_ar,evento,severidade,alerta_impacto,"
                  "altura_estimada_m,pico_g,angulo_graus")
 FUSO = ZoneInfo("America/Recife")
 

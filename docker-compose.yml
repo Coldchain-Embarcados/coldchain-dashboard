@@ -48,7 +48,7 @@ services:
     environment:
       TB_URL: http://thingsboard-ce:8080
       DEVICE_TOKEN: ${DEVICE_TOKEN:-COLDTRACE_DEMO_TOKEN}
-    command: ["--interval", "5", "--backfill", "120"]
+    command: ["--interval", "10", "--backfill", "120"]
     depends_on:
       - thingsboard-ce
 

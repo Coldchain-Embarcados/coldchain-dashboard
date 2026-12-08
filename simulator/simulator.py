@@ -18,6 +18,7 @@ Exemplos:
 """
 import argparse
 import json
+import math
 import os
 import random
 import sys
@@ -62,10 +63,17 @@ class CenarioTemperatura:
             if self.temp > self.t_max + 0.6:
                 self.fase, self.contador = "RESFRIANDO", 0
         else:  # RESFRIANDO
-            self.temp -= 0.5 + r.uniform(-0.05, 0.05)
+            self.temp -= 0.15 + r.uniform(-0.02, 0.02)
             if self.temp <= self.base + 0.2:
                 self.fase, self.contador = "ESTAVEL", 0
         return round(self.temp, 2)
+
+
+def umidade_do_orvalho(temp, td):
+    """UR (%) do ar a `temp` °C com ponto de orvalho `td` (inversa de predictor.ponto_orvalho).
+    Satura em 100 %: se o orvalho passa da temperatura da carga, o ar já está saturado."""
+    ur = 100.0 * math.exp((17.62 * td) / (243.12 + td) - (17.62 * temp) / (243.12 + temp))
+    return round(min(100.0, ur), 1)
 
 
 def gerar_evento_impacto(rng):
@@ -92,18 +100,29 @@ class NoSimulado:
         self.cenario = CenarioTemperatura(args.cenario, self.rng, args.temp_min, args.temp_max)
         self.predictor = ColdChainPredictor(
             t_min=args.temp_min, t_max=args.temp_max, window_size=args.window,
-            sample_interval_min=args.step_min, alert_horizon_min=args.horizon)
-        self.umidade = 65.0
-        self.temp_amb = 28.0
+            sample_interval_min=args.step_min, alert_horizon_min=args.horizon,
+            salto_orvalho=args.salto_orvalho, amostras_mantidas=args.amostras_mantidas,
+            margem_condensacao_c=args.margem_condensacao)
+        self.td_ar = 0.5   # ponto de orvalho do ar dentro do compartimento (°C)
+        self.umidade = None
 
     def amostra(self, ts_ms):
         """Devolve (lista de pontos {"ts","values"}, precisa_enviar_agora)."""
         temp = self.cenario.proxima()
-        self.predictor.adicionar_leitura(temp)
-        res = self.predictor.avaliacao()
 
-        self.umidade = min(85.0, max(45.0, self.umidade + self.rng.uniform(-0.6, 0.6)))
-        self.temp_amb = min(36.0, max(22.0, self.temp_amb + self.rng.uniform(-0.2, 0.2)))
+        # DHT22 (dentro do compartimento): só a UMIDADE é usada; a temperatura é a do DS18B20.
+        # Ar fechado mantém o ponto de orvalho (Td) ~constante, então a UR cai quando a carga
+        # esquenta. Uma "troca de ar" (porta aberta) muda o Td de uma vez (salto > salto_orvalho).
+        self.td_ar = min(4.0, max(-2.0, self.td_ar + self.rng.uniform(-0.03, 0.03)))
+        if self.rng.random() < self.args.prob_troca_ar:
+            # alterna entre ar seco (Td ~0,5 °C) e ar úmido (Td ~3,3 °C, perto da carga a 4 °C)
+            alvo = 3.3 if self.td_ar < 2.0 else 0.5
+            self.td_ar = alvo + self.rng.uniform(-0.2, 0.2)
+        self.umidade = umidade_do_orvalho(temp, self.td_ar)
+
+        # Mesma chamada do firmware (main.py): temperatura da carga + umidade do DHT22
+        self.predictor.adicionar_leitura(temp, self.umidade)
+        res = self.predictor.avaliacao()
 
         values = {
             "temp_atual": temp,
@@ -112,8 +131,11 @@ class NoSimulado:
             "temp_projetada": res.get("temp_projetada"),
             "taxa_variacao_min": res.get("taxa_variacao_min"),
             "ttv_min": res.get("ttv_min"),
-            "umidade": round(self.umidade, 1),
-            "temp_ambiente": round(self.temp_amb, 1),
+            "umidade": self.umidade,
+            "ponto_orvalho": res.get("ponto_orvalho"),
+            "margem_condensacao": res.get("margem_condensacao"),
+            "risco_condensacao": res.get("risco_condensacao"),
+            "troca_ar": res.get("troca_ar"),
         }
         pontos = [{"ts": ts_ms, "values": {k: v for k, v in values.items() if v is not None}}]
         enviar_agora = values["alerta"]
@@ -163,7 +185,7 @@ def parse_args():
     p = argparse.ArgumentParser(description="Simulador de nó ColdTrace -> ThingsBoard")
     p.add_argument("--url", default=env("TB_URL", "http://localhost:8080"))
     p.add_argument("--token", default=env("DEVICE_TOKEN", "COLDTRACE_DEMO_TOKEN"))
-    p.add_argument("--interval", type=float, default=5.0, help="segundos reais entre amostras")
+    p.add_argument("--interval", type=float, default=10.0, help="segundos reais entre amostras")
     p.add_argument("--step-min", type=float, default=1.0,
                    help="minutos de dinâmica térmica que cada amostra representa (usado no TTV)")
     p.add_argument("--batch", type=int, default=1,
@@ -174,6 +196,14 @@ def parse_args():
     p.add_argument("--cenario", choices=["ciclo", "normal"], default="ciclo")
     p.add_argument("--sem-impactos", dest="impactos", action="store_false")
     p.add_argument("--prob-impacto", type=float, default=0.03, help="chance de evento por amostra")
+    p.add_argument("--prob-troca-ar", type=float, default=0.01,
+                   help="chance de troca de ar (salto de umidade) por amostra")
+    p.add_argument("--salto-orvalho", type=float, default=2.0,
+                   help="salto do ponto de orvalho (°C) que indica troca de ar (config.DEWPOINT_JUMP_C)")
+    p.add_argument("--amostras-mantidas", type=int, default=3,
+                   help="amostras mantidas na janela após troca de ar (config.WINDOW_KEEP_ON_AIR_CHANGE)")
+    p.add_argument("--margem-condensacao", type=float, default=1.0,
+                   help="risco de condensação quando T_carga - Td <= este valor, em °C (config.CONDENSATION_MARGIN_C)")
     p.add_argument("--temp-min", type=float, default=float(env("TEMP_MIN", 2.0)))
     p.add_argument("--temp-max", type=float, default=float(env("TEMP_MAX", 8.0)))
     p.add_argument("--window", type=int, default=10)

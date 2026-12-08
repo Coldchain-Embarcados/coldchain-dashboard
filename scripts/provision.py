@@ -16,8 +16,7 @@ def main():
     carregar_env()
     e = os.environ.get
     tb = ThingsBoard(e("TB_URL", "http://localhost:8080"),
-                     e("TB_USER", "tenant@thingsboard.org"), 
-                     e("TB_PASSWORD", "tenant"))
+                     e("TB_USER", "tenant@thingsboard.org"), e("TB_PASSWORD", "tenant"))
     nome = e("DEVICE_NAME", "coldtrace-001")
     token = e("DEVICE_TOKEN", "COLDTRACE_DEMO_TOKEN")
 

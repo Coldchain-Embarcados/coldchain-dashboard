@@ -29,7 +29,7 @@ docker compose logs -f thingsboard-ce        # espere "Started ThingsboardServer
 pip install -r scripts/requirements.txt
 python scripts/provision.py
 
-# 4) Dados sintéticos chegando (histórico de 120 amostras + tempo real a cada 5 s)
+# 4) Dados sintéticos chegando (histórico de 120 amostras + tempo real a cada 10 s)
 docker compose --profile sim up -d --build
 ```
 
@@ -39,14 +39,14 @@ o servidor na internet). Depois monte o dashboard seguindo [`dashboard/README.md
 ## Simulador
 
 `simulator/simulator.py` gera um cenário que se repete: temperatura estável (~4 °C) → aquecimento →
-**violação prevista** → **violação real** → resfriamento, com umidade, temperatura ambiente e eventos
+**violação prevista** → **violação real** → resfriamento, com umidade, ponto de orvalho, margem de condensação e eventos
 aleatórios de impacto (queda, impacto, tombamento). Reproduz a regra do projeto: as amostras ficam em
 buffer e só são enviadas quando há alerta (ou em lote, com `--batch`).
 
 ```bash
 cd simulator && pip install -r requirements.txt
 python simulator.py --dry-run --count 5 --interval 0        # só imprime o JSON
-python simulator.py --backfill 120 --interval 5             # envia ao localhost:8080
+python simulator.py --backfill 120 --interval 10            # envia ao localhost:8080
 python simulator.py --cenario normal --sem-impactos         # sem alertas
 python simulator.py --batch 6 --interval 2                  # lotes de 6 amostras, alerta descarrega na hora
 ```
@@ -67,15 +67,15 @@ O script usa a REST API, então não depende de a edição Community ter ou não
 
 ## Estrutura
 
-| Caminho | O que é |
-|---|---|
-| `docker-compose.yml` | ThingsBoard CE + PostgreSQL (+ simulador com `--profile sim`) |
-| `.env.example` | versão do TB, token e nome do dispositivo, faixa de temperatura |
-| `simulator/` | nó sensor falso (Dockerfile incluído) |
-| `scripts/provision.py` | cria o dispositivo e grava `temp_min`/`temp_max` como atributos |
-| `scripts/export_csv.py` | exportação de telemetria para CSV |
-| `docs/payload.md` | **contrato de telemetria** firmware ↔ servidor |
-| `dashboard/` | guia do dashboard e, depois de montado, o JSON exportado |
+| Caminho                   | O que é                                                            |
+| ------------------------- | ------------------------------------------------------------------- |
+| `docker-compose.yml`    | ThingsBoard CE + PostgreSQL (+ simulador com `--profile sim`)     |
+| `.env.example`          | versão do TB, token e nome do dispositivo, faixa de temperatura    |
+| `simulator/`            | nó sensor falso (Dockerfile incluído)                             |
+| `scripts/provision.py`  | cria o dispositivo e grava `temp_min`/`temp_max` como atributos |
+| `scripts/export_csv.py` | exportação de telemetria para CSV                                 |
+| `docs/payload.md`       | **contrato de telemetria** firmware ↔ servidor               |
+| `dashboard/`            | guia do dashboard e, depois de montado, o JSON exportado            |
 
 ## Ligar o hardware de verdade
 
