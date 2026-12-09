@@ -20,7 +20,7 @@ from tb import ThingsBoard, carregar_env
 
 CHAVES_PADRAO = ("temp_atual,temp_projetada,taxa_variacao_min,ttv_min,tipo,alerta,"
                  "umidade,ponto_orvalho,margem_condensacao,risco_condensacao,troca_ar,evento,severidade,alerta_impacto,"
-                 "altura_estimada_m,pico_g,angulo_graus")
+                 "altura_estimada_m,queda_livre_ms,pico_g,saturado,duracao_ms,angulo_graus,contador_quedas,limite_quedas")
 FUSO = ZoneInfo("America/Recife")
 
 

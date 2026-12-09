@@ -29,12 +29,17 @@ docker compose logs -f thingsboard-ce        # espere "Started ThingsboardServer
 pip install -r scripts/requirements.txt
 python scripts/provision.py
 
-# 4) Dados sintéticos chegando (histórico de 120 amostras + tempo real a cada 10 s)
+# 4) Dashboard "ColdTrace" + perfil de dispositivo com as regras de alarme
+python scripts/dashboard.py
+
+# 5) Dados sintéticos chegando (histórico de 120 amostras + tempo real a cada 10 s)
 docker compose --profile sim up -d --build
 ```
 
 Abra http://localhost:8080 — login `tenant@thingsboard.org` / `tenant` (troque a senha antes de expor
-o servidor na internet). Depois monte o dashboard seguindo [`dashboard/README.md`](dashboard/README.md).
+o servidor na internet) → *Dashboards → ColdTrace*. O que tem no dashboard e nos alarmes está em
+[`dashboard/README.md`](dashboard/README.md). Os outros dashboards da lista (Thermostats, Firmware, Software,
+Rule Engine Statistics) vêm com o ThingsBoard e não fazem parte do projeto.
 
 ## Simulador
 
@@ -52,7 +57,17 @@ python simulator.py --batch 6 --interval 2                  # lotes de 6 amostra
 ```
 
 `simulator/predictor.py` é uma **cópia** de `coldchain-predict/core/predictor.py`, então `tipo`, `alerta` e
-`ttv_min` simulados saem do mesmo algoritmo do firmware. Se o preditor mudar lá, recopie aqui.
+`ttv_min` simulados saem do mesmo algoritmo do firmware. Do mesmo jeito, `simulator/impact.py` é uma **cópia** de
+`coldchain-predict/core/impact.py`. O simulador gera o sinal do acelerômetro de cada incidente a 100 Hz (queda de
+altura sorteada, batida, tombamento) e o passa pelo detector, então severidade, `pico_g`, `contador_quedas` e
+`LIMITE_QUEDAS` seguem as mesmas regras do nó. Se algum dos dois mudar lá, recopie aqui.
+
+```bash
+python simulator.py --prob-impacto 0.3 --max-quedas 5   # muitos incidentes; LIMITE_QUEDAS logo
+```
+
+Se o simulador do Docker estiver ligado, pare-o antes (`docker compose stop simulator`): os dois mandam
+dados para o mesmo dispositivo e o histórico fica misturado.
 
 ## Exportar CSV
 
@@ -70,12 +85,13 @@ O script usa a REST API, então não depende de a edição Community ter ou não
 | Caminho                   | O que é                                                            |
 | ------------------------- | ------------------------------------------------------------------- |
 | `docker-compose.yml`    | ThingsBoard CE + PostgreSQL (+ simulador com `--profile sim`)     |
-| `.env.example`          | versão do TB, token e nome do dispositivo, faixa de temperatura    |
+| `.env.example`          | versão do TB, token e nome do dispositivo, faixa de temperatura, limites de impacto |
 | `simulator/`            | nó sensor falso (Dockerfile incluído)                             |
-| `scripts/provision.py`  | cria o dispositivo e grava `temp_min`/`temp_max` como atributos |
+| `scripts/provision.py`  | cria o dispositivo e grava como atributos a faixa de temperatura e os limites de impacto |
+| `scripts/dashboard.py`  | cria o dashboard, o perfil `coldtrace` e as regras de alarme       |
 | `scripts/export_csv.py` | exportação de telemetria para CSV                                 |
 | `docs/payload.md`       | **contrato de telemetria** firmware ↔ servidor               |
-| `dashboard/`            | guia do dashboard e, depois de montado, o JSON exportado            |
+| `dashboard/`            | dashboard e perfil exportados (JSON) e descrição do que mostram     |
 
 ## Ligar o hardware de verdade
 
@@ -85,8 +101,6 @@ com IP público (ou use um túnel como Cloudflare Tunnel/ngrok) e aponte o firmw
 
 ## Limitações conhecidas
 
-- O simulador e os scripts foram testados contra um servidor falso que imita a API do ThingsBoard. **O
-  ThingsBoard em si não foi executado** na montagem deste repositório; o primeiro `docker compose up`
-  é o teste real. Se algo na API divergir, os pontos de ajuste são `scripts/provision.py` e `scripts/export_csv.py`.
-- O dashboard e as regras de alarme ainda são montados na interface (passo a passo em `dashboard/README.md`).
+- Testado de ponta a ponta no ThingsBoard CE 4.3.1.9 (Docker Desktop no Windows): provisionamento, simulador,
+  dashboard, alarmes e exportação CSV.
 - Credenciais padrão e HTTP sem TLS servem apenas para desenvolvimento.

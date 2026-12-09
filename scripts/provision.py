@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Cria (se não existir) o dispositivo do nó ColdTrace no ThingsBoard, com o
-access token definido no .env, e grava a faixa de temperatura como atributos
-do servidor (temp_min / temp_max) para o dashboard e as regras de alarme usarem.
+access token definido no .env, e grava como atributos do servidor a faixa de
+temperatura (temp_min / temp_max) e os limites da detecção de impacto
+(altura_moderada_m, altura_grave_m, max_quedas, impacto_grave_g), para o
+dashboard e as regras de alarme usarem.
 
 Idempotente: pode rodar quantas vezes quiser.
     python scripts/provision.py
@@ -37,7 +39,12 @@ def main():
         print("AVISO: o token do dispositivo difere do DEVICE_TOKEN do .env. "
               "Atualize o .env (ou o firmware) com o valor acima.")
 
-    attrs = {"temp_min": float(e("TEMP_MIN", 2.0)), "temp_max": float(e("TEMP_MAX", 8.0))}
+    attrs = {"temp_min": float(e("TEMP_MIN", 2.0)), "temp_max": float(e("TEMP_MAX", 8.0)),
+             # Limites de impacto: iguais a config.py do coldchain-predict (DROP_*, MAX_DROPS, IMPACT_SEVERE_G)
+             "altura_moderada_m": float(e("DROP_MODERATE_M", 0.305)),
+             "altura_grave_m": float(e("DROP_SEVERE_M", 1.0)),
+             "max_quedas": int(e("MAX_DROPS", 22)),
+             "impacto_grave_g": float(e("IMPACT_SEVERE_G", 10.0))}
     r = tb.post("/api/plugins/telemetry/DEVICE/{}/attributes/SERVER_SCOPE".format(device_id),
                 json=attrs)
     print("Atributos {}: HTTP {}".format(attrs, r.status_code))

@@ -20,9 +20,10 @@ quando liga o 4G, descarrega tudo em um único POST, cada ponto com o seu horár
    "values": {"temp_atual": 7.4, "tipo": "VIOLACAO_PREVISTA", "alerta": true,
               "temp_projetada": 9.8, "taxa_variacao_min": 0.35, "ttv_min": 1.7,
               "umidade": 81.0, "ponto_orvalho": 1.0, "margem_condensacao": 3.0, "risco_condensacao": false, "troca_ar": false}},
-  {"ts": 1795889912000,
+  {"ts": 1795889912001,
    "values": {"evento": "QUEDA", "severidade": "GRAVE", "alerta_impacto": true,
-              "altura_estimada_m": 1.2, "pico_g": 9.4}}
+              "altura_estimada_m": 1.18, "queda_livre_ms": 490, "pico_g": 16.0, "saturado": true,
+              "contador_quedas": 3}}
 ]
 ```
 
@@ -46,11 +47,24 @@ estragaria o histórico de dados que ficaram em buffer.
 | `troca_ar` | booleano | `predictor` → `troca_ar` | verdadeiro quando o ponto de orvalho saltou mais que `DEWPOINT_JUMP_C` (porta aberta/troca de ar); o preditor descarta o histórico antigo da janela |
 | `evento` | texto | `impact` → `tipo` | `QUEDA`, `IMPACTO`, `TOMBAMENTO`, `LIMITE_QUEDAS` |
 | `severidade` | texto | `impact` | `LEVE`, `MODERADA`, `GRAVE` |
-| `alerta_impacto` | booleano | `impact` → `alerta` | o `impact.py` chama de `alerta`; renomeado aqui para não colidir com o da temperatura |
-| `altura_estimada_m`, `pico_g`, `angulo_graus` | número | `impact` | conforme o tipo de evento |
+| `alerta_impacto` | booleano | `impact` → `alerta` | verdadeiro só para `GRAVE` (= ligar o rádio). O `impact.py` chama de `alerta`; renomeado para não colidir com o da temperatura |
+| `altura_estimada_m` | número (m) | `impact` (`QUEDA`) | altura estimada pelo tempo de queda livre, h = ½ g t². `LEVE` < 0,305 m ≤ `MODERADA` < 1 m ≤ `GRAVE` |
+| `queda_livre_ms` | número (ms) | `impact` (`QUEDA`) | duração da queda livre medida |
+| `pico_g` | número (g) | `impact` (`QUEDA`, `IMPACTO`) | maior aceleração do choque. Ausente numa queda sem choque ≥ 3 g (pouso macio) |
+| `saturado` | booleano | `impact` (`QUEDA`, `IMPACTO`) | o sensor bateu no fundo de escala (±16 g): o pico real é maior que `pico_g`. Impacto saturado é sempre `GRAVE` |
+| `duracao_ms` | número (ms) | `impact` (`IMPACTO`) | tempo acima de 3 g |
+| `angulo_graus` | número (°) | `impact` (`TOMBAMENTO`) | inclinação em relação à posição calibrada no boot |
+| `contador_quedas` | número | `impact` (`QUEDA`, `LIMITE_QUEDAS`) | quedas ≥ 0,305 m desde que o nó ligou (zera no reboot) |
+| `limite_quedas` | número | `impact` → `limite` (`LIMITE_QUEDAS`) | número de quedas do ensaio da OMS (22) que foi ultrapassado |
 
-Regras: **não envie `null`** (omita a chave) e mande eventos de impacto como pontos separados, com o mesmo `ts`
-da leitura mais próxima.
+O firmware monta o `values` de impacto com `core.impact.para_telemetria(evento)`. O simulador usa a mesma
+função (cópia em `simulator/impact.py`), então os dois saem iguais por construção.
+
+Regras:
+- **Não envie `null`**: omita a chave.
+- Mande cada evento de impacto como um ponto separado, com o `ts` da leitura mais próxima **+1 ms por evento**
+  (QUEDA e LIMITE_QUEDAS podem sair juntos). No ThingsBoard, dois pontos com o mesmo `ts` e as mesmas chaves
+  se sobrescrevem, e um dos eventos sumiria.
 
 ## Pontos de atenção para o firmware
 
@@ -62,5 +76,8 @@ da leitura mais próxima.
    Confira no manual de comandos AT da SIMCom a sequência exata (init → URL → cabeçalho → corpo → ação).
 3. **Tamanho do lote.** Cada ponto tem ~150–250 bytes. Descarregue o buffer em blocos de algumas dezenas de pontos
    por POST para não estourar a RAM do ESP32-C3 nem o limite do módulo.
-4. **Token na URL.** Em HTTP puro o token trafega em claro. Para além da bancada, ponha o servidor atrás de
+4. **Envio bloqueante x acelerômetro.** O MPU-6050 guarda só ~1,7 s de amostras no FIFO. Se o envio pelo
+   modem travar o loop por mais que isso, a detecção perde amostras (o firmware avisa e segue, mas um evento
+   nesse intervalo pode passar). Nos laços de espera do `modem_4g.py`, chame `ImpactMonitor.atender()`.
+5. **Token na URL.** Em HTTP puro o token trafega em claro. Para além da bancada, ponha o servidor atrás de
    HTTPS (proxy reverso) e use a URL `https://`.

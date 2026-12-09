@@ -6,7 +6,10 @@ pela HTTP Device API, no mesmo formato que o firmware (coldchain-predict) enviar
     [{"ts": <epoch ms>, "values": {...}}, ...]
 
 O cálculo de tipo/alerta/TTV usa predictor.py, que é uma CÓPIA de
-coldchain-predict/core/predictor.py (mantenha em sincronia).
+coldchain-predict/core/predictor.py, e os eventos de impacto saem de impact.py,
+CÓPIA de coldchain-predict/core/impact.py: o simulador gera o sinal do
+acelerômetro a 100 Hz e o passa pelo mesmo detector do firmware (mantenha as
+cópias em sincronia).
 
 Imita a regra de negócio do projeto: as amostras ficam em buffer e só são
 enviadas em lote (--batch); se houver alerta de temperatura ou evento grave de
@@ -26,6 +29,7 @@ import time
 
 import requests
 
+from impact import ImpactDetector, para_telemetria
 from predictor import ColdChainPredictor
 
 
@@ -76,21 +80,70 @@ def umidade_do_orvalho(temp, td):
     return round(min(100.0, ur), 1)
 
 
-def gerar_evento_impacto(rng):
-    """Evento no formato de core/impact.py (campos principais)."""
-    sorteio = rng.random()
-    if sorteio < 0.45:
-        altura = round(rng.uniform(0.1, 1.6), 2)
-        sev = "GRAVE" if altura >= 1.0 else ("MODERADA" if altura >= 0.4 else "LEVE")
-        return {"evento": "QUEDA", "severidade": sev, "alerta_impacto": sev == "GRAVE",
-                "altura_estimada_m": altura, "pico_g": round(rng.uniform(2, 16), 2)}
-    if sorteio < 0.90:
-        pico = round(rng.uniform(2, 16), 2)
-        sev = "GRAVE" if pico >= 8 else "MODERADA"
-        return {"evento": "IMPACTO", "severidade": sev, "alerta_impacto": sev == "GRAVE",
-                "pico_g": pico}
-    return {"evento": "TOMBAMENTO", "severidade": "GRAVE", "alerta_impacto": True,
-            "angulo_graus": round(rng.uniform(50, 110), 1)}
+class GeradorImpactos:
+    """Sorteia incidentes mecânicos (queda, batida, tombamento), gera o sinal do
+    acelerômetro a 100 Hz (±16 g, como o MPU-6050 do firmware) e passa pelo
+    ImpactDetector. Os eventos, severidades e o contador de quedas saem do mesmo
+    algoritmo do nó; o detector é persistente, então LIMITE_QUEDAS aparece depois
+    de max_quedas quedas relevantes."""
+    DT_MS = 10
+    FUNDO_ESCALA = 16.0
+
+    def __init__(self, rng, max_quedas):
+        self.rng = rng
+        self.det = ImpactDetector(sample_interval_ms=self.DT_MS, accel_range_g=int(self.FUNDO_ESCALA),
+                                  max_quedas=max_quedas)
+        self._eventos = []
+        self._parado(1.0)              # calibra a posição "em pé"
+
+    def _amostra(self, ax, ay, az):
+        s = self.FUNDO_ESCALA
+        ax, ay, az = (max(-s, min(s, v)) for v in (ax, ay, az))
+        self._eventos += self.det.adicionar_amostra(ax, ay, az)
+
+    def _ruido(self, a):
+        return self.rng.uniform(-a, a)
+
+    def _parado(self, seg):
+        for _ in range(int(seg * 1000 / self.DT_MS)):
+            self._amostra(self._ruido(0.02), self._ruido(0.02), 1.0 + self._ruido(0.02))
+
+    def _queda(self, altura_m, pico_g):
+        n = int(round(math.sqrt(2 * altura_m / 9.80665) * 1000 / self.DT_MS))
+        for _ in range(n):
+            self._amostra(self._ruido(0.05), self._ruido(0.05), self._ruido(0.05))
+        for f in (0.45, 1.0, 0.8, 0.4):              # pulso do impacto no chão
+            self._amostra(self._ruido(0.3), self._ruido(0.3), max(1.0, f * pico_g))
+
+    def _batida(self, pico_g):
+        for f in (0.4, 1.0, 0.75, 0.3):              # choque lateral sem queda livre
+            self._amostra(f * pico_g, self._ruido(0.2), 1.0 + self._ruido(0.2))
+
+    def _tombar(self, angulo_graus):
+        a = math.radians(angulo_graus)
+        for i in range(100):                         # 1 s inclinando, 3 s deitada, 1 s voltando
+            t = a * (i + 1) / 100
+            self._amostra(math.sin(t), self._ruido(0.02), math.cos(t))
+        for _ in range(300):
+            self._amostra(math.sin(a) + self._ruido(0.02), self._ruido(0.02), math.cos(a) + self._ruido(0.02))
+        for i in range(100):
+            t = a * (1 - (i + 1) / 100)
+            self._amostra(math.sin(t), self._ruido(0.02), math.cos(t))
+
+    def sortear(self):
+        """Simula um incidente e devolve a lista de eventos do detector (pode vir vazia,
+        ex.: batida abaixo de 3 g, como no firmware)."""
+        self._eventos = []
+        self._parado(0.5)
+        r = self.rng.random()
+        if r < 0.45:
+            self._queda(self.rng.uniform(0.1, 1.5), self.rng.uniform(2.0, 20.0))
+        elif r < 0.90:
+            self._batida(self.rng.uniform(2.5, 20.0))
+        else:
+            self._tombar(self.rng.uniform(65, 100))
+        self._parado(1.0)       # repouso: fecha eventos pendentes (ex.: queda sem impacto)
+        return self._eventos
 
 
 class NoSimulado:
@@ -105,6 +158,7 @@ class NoSimulado:
             margem_condensacao_c=args.margem_condensacao)
         self.td_ar = 0.5   # ponto de orvalho do ar dentro do compartimento (°C)
         self.umidade = None
+        self.impactos = GeradorImpactos(self.rng, args.max_quedas)
 
     def amostra(self, ts_ms):
         """Devolve (lista de pontos {"ts","values"}, precisa_enviar_agora)."""
@@ -141,9 +195,12 @@ class NoSimulado:
         enviar_agora = values["alerta"]
 
         if self.args.impactos and self.rng.random() < self.args.prob_impacto:
-            ev = gerar_evento_impacto(self.rng)
-            pontos.append({"ts": ts_ms, "values": ev})
-            enviar_agora = enviar_agora or ev["alerta_impacto"]
+            # Um incidente pode gerar mais de um evento (ex.: QUEDA + LIMITE_QUEDAS).
+            # Cada um vai com ts deslocado de 1 ms: no ThingsBoard, pontos com o mesmo
+            # ts e as mesmas chaves se sobrescrevem.
+            for i, e in enumerate(self.impactos.sortear()):
+                pontos.append({"ts": ts_ms + 1 + i, "values": para_telemetria(e)})
+                enviar_agora = enviar_agora or e["alerta"]
         return pontos, enviar_agora
 
 
@@ -195,7 +252,9 @@ def parse_args():
     p.add_argument("--count", type=int, default=0, help="para após N amostras ao vivo (0 = infinito)")
     p.add_argument("--cenario", choices=["ciclo", "normal"], default="ciclo")
     p.add_argument("--sem-impactos", dest="impactos", action="store_false")
-    p.add_argument("--prob-impacto", type=float, default=0.03, help="chance de evento por amostra")
+    p.add_argument("--prob-impacto", type=float, default=0.03, help="chance de incidente mecânico por amostra")
+    p.add_argument("--max-quedas", type=int, default=22,
+                   help="quedas relevantes antes de LIMITE_QUEDAS (config.MAX_DROPS; use um valor baixo para ver o alerta na demo)")
     p.add_argument("--prob-troca-ar", type=float, default=0.01,
                    help="chance de troca de ar (salto de umidade) por amostra")
     p.add_argument("--salto-orvalho", type=float, default=2.0,

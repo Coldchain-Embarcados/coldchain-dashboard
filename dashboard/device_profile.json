@@ -1,0 +1,520 @@
+{
+  "name": "coldtrace",
+  "description": "Nó ColdTrace (ESP32-C3 + 4G): temperatura e impacto",
+  "type": "DEFAULT",
+  "transportType": "DEFAULT",
+  "provisionType": "DISABLED",
+  "profileData": {
+    "configuration": {
+      "type": "DEFAULT"
+    },
+    "transportConfiguration": {
+      "type": "DEFAULT"
+    },
+    "provisionConfiguration": {
+      "type": "DISABLED",
+      "provisionDeviceSecret": null
+    },
+    "alarms": null
+  },
+  "alarmRules": [
+    {
+      "type": "ALARM",
+      "name": "Violação real de temperatura",
+      "configuration": {
+        "type": "ALARM",
+        "arguments": {
+          "tipo": {
+            "refEntityKey": {
+              "key": "tipo",
+              "type": "TS_LATEST"
+            }
+          }
+        },
+        "createRules": {
+          "CRITICAL": {
+            "condition": {
+              "type": "SIMPLE",
+              "expression": {
+                "type": "SIMPLE",
+                "filters": [
+                  {
+                    "argument": "tipo",
+                    "valueType": "STRING",
+                    "operation": null,
+                    "predicates": [
+                      {
+                        "type": "STRING",
+                        "operation": "EQUAL",
+                        "value": {
+                          "staticValue": "VIOLACAO_REAL",
+                          "dynamicValueArgument": null
+                        },
+                        "ignoreCase": false
+                      }
+                    ]
+                  }
+                ],
+                "operation": "AND"
+              },
+              "schedule": null
+            },
+            "alarmDetails": null,
+            "dashboardId": null
+          }
+        },
+        "clearRule": {
+          "condition": {
+            "type": "SIMPLE",
+            "expression": {
+              "type": "SIMPLE",
+              "filters": [
+                {
+                  "argument": "tipo",
+                  "valueType": "STRING",
+                  "operation": null,
+                  "predicates": [
+                    {
+                      "type": "STRING",
+                      "operation": "NOT_EQUAL",
+                      "value": {
+                        "staticValue": "VIOLACAO_REAL",
+                        "dynamicValueArgument": null
+                      },
+                      "ignoreCase": false
+                    }
+                  ]
+                }
+              ],
+              "operation": "AND"
+            },
+            "schedule": null
+          },
+          "alarmDetails": null,
+          "dashboardId": null
+        },
+        "propagate": false,
+        "propagateToOwner": false,
+        "propagateToTenant": false,
+        "propagateRelationTypes": null,
+        "output": null
+      }
+    },
+    {
+      "type": "ALARM",
+      "name": "Violação prevista de temperatura",
+      "configuration": {
+        "type": "ALARM",
+        "arguments": {
+          "tipo": {
+            "refEntityKey": {
+              "key": "tipo",
+              "type": "TS_LATEST"
+            }
+          }
+        },
+        "createRules": {
+          "WARNING": {
+            "condition": {
+              "type": "SIMPLE",
+              "expression": {
+                "type": "SIMPLE",
+                "filters": [
+                  {
+                    "argument": "tipo",
+                    "valueType": "STRING",
+                    "operation": null,
+                    "predicates": [
+                      {
+                        "type": "STRING",
+                        "operation": "EQUAL",
+                        "value": {
+                          "staticValue": "VIOLACAO_PREVISTA",
+                          "dynamicValueArgument": null
+                        },
+                        "ignoreCase": false
+                      }
+                    ]
+                  }
+                ],
+                "operation": "AND"
+              },
+              "schedule": null
+            },
+            "alarmDetails": null,
+            "dashboardId": null
+          }
+        },
+        "clearRule": {
+          "condition": {
+            "type": "SIMPLE",
+            "expression": {
+              "type": "SIMPLE",
+              "filters": [
+                {
+                  "argument": "tipo",
+                  "valueType": "STRING",
+                  "operation": null,
+                  "predicates": [
+                    {
+                      "type": "STRING",
+                      "operation": "NOT_EQUAL",
+                      "value": {
+                        "staticValue": "VIOLACAO_PREVISTA",
+                        "dynamicValueArgument": null
+                      },
+                      "ignoreCase": false
+                    }
+                  ]
+                }
+              ],
+              "operation": "AND"
+            },
+            "schedule": null
+          },
+          "alarmDetails": null,
+          "dashboardId": null
+        },
+        "propagate": false,
+        "propagateToOwner": false,
+        "propagateToTenant": false,
+        "propagateRelationTypes": null,
+        "output": null
+      }
+    },
+    {
+      "type": "ALARM",
+      "name": "Risco de condensação",
+      "configuration": {
+        "type": "ALARM",
+        "arguments": {
+          "risco_condensacao": {
+            "refEntityKey": {
+              "key": "risco_condensacao",
+              "type": "TS_LATEST"
+            }
+          }
+        },
+        "createRules": {
+          "MINOR": {
+            "condition": {
+              "type": "SIMPLE",
+              "expression": {
+                "type": "SIMPLE",
+                "filters": [
+                  {
+                    "argument": "risco_condensacao",
+                    "valueType": "BOOLEAN",
+                    "operation": null,
+                    "predicates": [
+                      {
+                        "type": "BOOLEAN",
+                        "operation": "EQUAL",
+                        "value": {
+                          "staticValue": true,
+                          "dynamicValueArgument": null
+                        }
+                      }
+                    ]
+                  }
+                ],
+                "operation": "AND"
+              },
+              "schedule": null
+            },
+            "alarmDetails": null,
+            "dashboardId": null
+          }
+        },
+        "clearRule": {
+          "condition": {
+            "type": "SIMPLE",
+            "expression": {
+              "type": "SIMPLE",
+              "filters": [
+                {
+                  "argument": "risco_condensacao",
+                  "valueType": "BOOLEAN",
+                  "operation": null,
+                  "predicates": [
+                    {
+                      "type": "BOOLEAN",
+                      "operation": "EQUAL",
+                      "value": {
+                        "staticValue": false,
+                        "dynamicValueArgument": null
+                      }
+                    }
+                  ]
+                }
+              ],
+              "operation": "AND"
+            },
+            "schedule": null
+          },
+          "alarmDetails": null,
+          "dashboardId": null
+        },
+        "propagate": false,
+        "propagateToOwner": false,
+        "propagateToTenant": false,
+        "propagateRelationTypes": null,
+        "output": null
+      }
+    },
+    {
+      "type": "ALARM",
+      "name": "Queda grave (≥ 1 m)",
+      "configuration": {
+        "type": "ALARM",
+        "arguments": {
+          "alerta_impacto": {
+            "refEntityKey": {
+              "key": "alerta_impacto",
+              "type": "TS_LATEST"
+            }
+          },
+          "evento": {
+            "refEntityKey": {
+              "key": "evento",
+              "type": "TS_LATEST"
+            }
+          }
+        },
+        "createRules": {
+          "MAJOR": {
+            "condition": {
+              "type": "SIMPLE",
+              "expression": {
+                "type": "SIMPLE",
+                "filters": [
+                  {
+                    "argument": "evento",
+                    "valueType": "STRING",
+                    "operation": null,
+                    "predicates": [
+                      {
+                        "type": "STRING",
+                        "operation": "EQUAL",
+                        "value": {
+                          "staticValue": "QUEDA",
+                          "dynamicValueArgument": null
+                        },
+                        "ignoreCase": false
+                      }
+                    ]
+                  },
+                  {
+                    "argument": "alerta_impacto",
+                    "valueType": "BOOLEAN",
+                    "operation": null,
+                    "predicates": [
+                      {
+                        "type": "BOOLEAN",
+                        "operation": "EQUAL",
+                        "value": {
+                          "staticValue": true,
+                          "dynamicValueArgument": null
+                        }
+                      }
+                    ]
+                  }
+                ],
+                "operation": "AND"
+              },
+              "schedule": null
+            },
+            "alarmDetails": null,
+            "dashboardId": null
+          }
+        },
+        "clearRule": null,
+        "propagate": false,
+        "propagateToOwner": false,
+        "propagateToTenant": false,
+        "propagateRelationTypes": null,
+        "output": null
+      }
+    },
+    {
+      "type": "ALARM",
+      "name": "Impacto grave (≥ 10 g)",
+      "configuration": {
+        "type": "ALARM",
+        "arguments": {
+          "alerta_impacto": {
+            "refEntityKey": {
+              "key": "alerta_impacto",
+              "type": "TS_LATEST"
+            }
+          },
+          "evento": {
+            "refEntityKey": {
+              "key": "evento",
+              "type": "TS_LATEST"
+            }
+          }
+        },
+        "createRules": {
+          "MAJOR": {
+            "condition": {
+              "type": "SIMPLE",
+              "expression": {
+                "type": "SIMPLE",
+                "filters": [
+                  {
+                    "argument": "evento",
+                    "valueType": "STRING",
+                    "operation": null,
+                    "predicates": [
+                      {
+                        "type": "STRING",
+                        "operation": "EQUAL",
+                        "value": {
+                          "staticValue": "IMPACTO",
+                          "dynamicValueArgument": null
+                        },
+                        "ignoreCase": false
+                      }
+                    ]
+                  },
+                  {
+                    "argument": "alerta_impacto",
+                    "valueType": "BOOLEAN",
+                    "operation": null,
+                    "predicates": [
+                      {
+                        "type": "BOOLEAN",
+                        "operation": "EQUAL",
+                        "value": {
+                          "staticValue": true,
+                          "dynamicValueArgument": null
+                        }
+                      }
+                    ]
+                  }
+                ],
+                "operation": "AND"
+              },
+              "schedule": null
+            },
+            "alarmDetails": null,
+            "dashboardId": null
+          }
+        },
+        "clearRule": null,
+        "propagate": false,
+        "propagateToOwner": false,
+        "propagateToTenant": false,
+        "propagateRelationTypes": null,
+        "output": null
+      }
+    },
+    {
+      "type": "ALARM",
+      "name": "Tombamento",
+      "configuration": {
+        "type": "ALARM",
+        "arguments": {
+          "evento": {
+            "refEntityKey": {
+              "key": "evento",
+              "type": "TS_LATEST"
+            }
+          }
+        },
+        "createRules": {
+          "MAJOR": {
+            "condition": {
+              "type": "SIMPLE",
+              "expression": {
+                "type": "SIMPLE",
+                "filters": [
+                  {
+                    "argument": "evento",
+                    "valueType": "STRING",
+                    "operation": null,
+                    "predicates": [
+                      {
+                        "type": "STRING",
+                        "operation": "EQUAL",
+                        "value": {
+                          "staticValue": "TOMBAMENTO",
+                          "dynamicValueArgument": null
+                        },
+                        "ignoreCase": false
+                      }
+                    ]
+                  }
+                ],
+                "operation": "AND"
+              },
+              "schedule": null
+            },
+            "alarmDetails": null,
+            "dashboardId": null
+          }
+        },
+        "clearRule": null,
+        "propagate": false,
+        "propagateToOwner": false,
+        "propagateToTenant": false,
+        "propagateRelationTypes": null,
+        "output": null
+      }
+    },
+    {
+      "type": "ALARM",
+      "name": "Limite de quedas da OMS",
+      "configuration": {
+        "type": "ALARM",
+        "arguments": {
+          "evento": {
+            "refEntityKey": {
+              "key": "evento",
+              "type": "TS_LATEST"
+            }
+          }
+        },
+        "createRules": {
+          "CRITICAL": {
+            "condition": {
+              "type": "SIMPLE",
+              "expression": {
+                "type": "SIMPLE",
+                "filters": [
+                  {
+                    "argument": "evento",
+                    "valueType": "STRING",
+                    "operation": null,
+                    "predicates": [
+                      {
+                        "type": "STRING",
+                        "operation": "EQUAL",
+                        "value": {
+                          "staticValue": "LIMITE_QUEDAS",
+                          "dynamicValueArgument": null
+                        },
+                        "ignoreCase": false
+                      }
+                    ]
+                  }
+                ],
+                "operation": "AND"
+              },
+              "schedule": null
+            },
+            "alarmDetails": null,
+            "dashboardId": null
+          }
+        },
+        "clearRule": null,
+        "propagate": false,
+        "propagateToOwner": false,
+        "propagateToTenant": false,
+        "propagateRelationTypes": null,
+        "output": null
+      }
+    }
+  ]
+}
